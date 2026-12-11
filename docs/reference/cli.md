@@ -24,7 +24,7 @@ Usage: oedisi [OPTIONS] COMMAND [ARGS]...
 | [`oedisi build`](#cli-build) | Build to the simulation folder. |
 | [`oedisi debug-component`](#cli-debug-component) | Run system runner json with one component in the JSON. |
 | [`oedisi evaluate-estimate`](#cli-evaluate-estimate) | Evaluate the estimate of the algorithm against the measurements. |
-| [`oedisi run`](#cli-run) | Run HELICS simulation using helics run command. |
+| [`oedisi run`](#cli-run) | Run HELICS simulation from a runner json. |
 | [`oedisi run-mc`](#cli-run-mc) | Run multi-container simulation using docker-compose or Kubernetes. |
 | [`oedisi run-with-pause`](#cli-run-with-pause) | Run HELICS simulation with interactive time barrier control. |
 | [`oedisi test-description`](#cli-test-description) | Test component intialization from component description. |
@@ -62,7 +62,7 @@ Usage: oedisi build [OPTIONS]
 Run system runner json with one component in the JSON.
 
 We remove one component from system_runner.json
-and then call helics run in the background with our new json.
+and then run the remaining federates in the background.
 and then run our debugging component in standard in / standard out.
 
 ```text
@@ -110,7 +110,9 @@ Usage: oedisi evaluate-estimate [OPTIONS]
 (cli-run)=
 ### `oedisi run`
 
-Run HELICS simulation using helics run command.
+Run HELICS simulation from a runner json.
+
+Federates still running when the run ends, fails or is interrupted are stopped.
 
 Examples::
 
@@ -123,6 +125,9 @@ Usage: oedisi run [OPTIONS]
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `--runner` | path | `'build/system_runner.json'` | Location of helics run json. Usually build/system_runner.json |
+| `--silent` | flag | — | Do not print progress messages |
+| `--no-log-files` | flag | — | Do not write federate log files |
+| `--no-kill-on-error` | flag | — | Do not kill all federates on error |
 
 (cli-run-mc)=
 ### `oedisi run-mc`
