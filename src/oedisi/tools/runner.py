@@ -157,9 +157,6 @@ class Simulation:
         ]
         if not new:
             return False
-        # Federates share our process group, so a Ctrl-C reaches them when it reaches
-        # us. Give a pending interrupt the chance to win over reporting a failure.
-        time.sleep(0.1)
         for f in new:
             self._reported.add(f.name)
             code = f.process.returncode
