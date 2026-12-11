@@ -26,6 +26,7 @@ from oedisi.componentframework.system_configuration import (
 
 
 from .pausing_broker import PausingBroker
+from .runner import background_simulation, run_simulation
 from .testing_broker import TestingBroker
 from .metrics import evaluate_estimate
 
@@ -491,14 +492,26 @@ def create_docker_compose_file(
     type=click.Path(),
     help="Location of helics run json. Usually build/system_runner.json",
 )
-def run(runner):
-    """Run HELICS simulation using helics run command.
+@click.option("--silent", is_flag=True, help="Do not print progress messages")
+@click.option("--no-log-files", is_flag=True, help="Do not write federate log files")
+@click.option("--no-kill-on-error", is_flag=True, help="Do not kill all federates on error")
+def run(runner, silent, no_log_files, no_kill_on_error):
+    """Run HELICS simulation from a runner json.
+
+    Federates still running when the run ends, fails or is interrupted are stopped.
 
     Examples::
 
         oedisi run
     """
-    subprocess.run(["helics", "run", f"--path={runner}"])
+    raise SystemExit(
+        run_simulation(
+            runner,
+            silent=silent,
+            log_files=not no_log_files,
+            kill_on_error=not no_kill_on_error,
+        )
+    )
 
 
 @cli.command()
@@ -533,10 +546,12 @@ def run_with_pause(runner):
 
     """
     new_system, new_path, _ = remove_from_json(runner, "broker")
-    background_runner = subprocess.Popen(["helics", "run", f"--path={new_path}"])
-    broker = PausingBroker(len(new_system.federates))
-    broker.run()
-    background_runner.wait()
+    with background_simulation(new_path) as simulation:
+        broker = PausingBroker(len(new_system.federates))
+        broker.run()
+        succeeded = simulation.wait()
+    if not succeeded:
+        raise SystemExit(1)
 
 
 @cli.command()
@@ -677,12 +692,9 @@ def test_description(target_directory, component_desc, parameters):
     with open(f"{target_directory}/system_runner.json", "w") as f:
         f.write(runner_config.model_dump_json())
 
-    background_runner = subprocess.Popen(
-        ["helics", "run", f"--path={target_directory}/system_runner.json"]
-    )
-    broker = TestingBroker(len(runner_config.federates))
-    federate_inputs, federate_outputs = broker.run()
-    background_runner.kill()
+    with background_simulation(f"{target_directory}/system_runner.json"):
+        broker = TestingBroker(len(runner_config.federates))
+        federate_inputs, federate_outputs = broker.run()
     print("Testing dynamic input names")
     expected_inputs = sorted(list(map(lambda x: x.port_name, comp_desc.dynamic_inputs)))
     actual_inputs = sorted(
@@ -737,7 +749,7 @@ def debug_component(runner, foreground):
     Run system runner json with one component in the JSON.
 
     We remove one component from system_runner.json
-    and then call helics run in the background with our new json.
+    and then run the remaining federates in the background.
     and then run our debugging component in standard in / standard out.
 
     \f
@@ -763,11 +775,13 @@ Command   : {foreground_fed.exec}
     """
     )
 
-    click.echo("Starting system (note you may have to kill manually)")
-    helics_sim = subprocess.Popen(["helics", "run", f"--path={new_path}"])
-    click.echo(f"Running component {foreground_fed.name} in foreground")
-    _ = subprocess.run(foreground_fed.exec.split(), cwd=directory)
-    helics_sim.wait()
+    click.echo("Starting system")
+    with background_simulation(new_path) as simulation:
+        click.echo(f"Running component {foreground_fed.name} in foreground")
+        _ = subprocess.run(foreground_fed.exec.split(), cwd=directory)
+        succeeded = simulation.wait()
+    if not succeeded:
+        raise SystemExit(1)
 
 
 cli.add_command(evaluate_estimate)
